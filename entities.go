@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/gotd/td/tg"
 )
@@ -35,12 +36,14 @@ type Options struct {
 
 // EntitiesToHTML converts Telegram message entities to HTML.
 // Properly handles overlapping/nested entities.
+// Entity offsets and lengths count UTF-16 code units, so text is sliced in
+// UTF-16 space.
 func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Options) string {
 	if len(entities) == 0 {
 		return html.EscapeString(text)
 	}
 
-	runes := []rune(text)
+	units := utf16.Encode([]rune(text))
 
 	var infos []*entityInfo
 	for i, entity := range entities {
@@ -59,7 +62,7 @@ func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Optio
 			startTag, endTag = "<code>", "</code>"
 		case *tg.MessageEntityPre:
 			offset, length = e.Offset, e.Length
-			if offset < 0 || offset+length > len(runes) {
+			if offset < 0 || offset+length > len(units) {
 				continue
 			}
 			lang := e.Language
@@ -86,7 +89,7 @@ func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Optio
 			startTag, endTag = "<u>", "</u>"
 		case *tg.MessageEntityBlockquote:
 			offset, length = e.Offset, e.Length
-			if offset < 0 || offset+length > len(runes) {
+			if offset < 0 || offset+length > len(units) {
 				continue
 			}
 			if e.Collapsed {
@@ -116,26 +119,26 @@ func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Optio
 			endTag = "</a>"
 		case *tg.MessageEntityMention:
 			offset, length = e.Offset, e.Length
-			if offset < 0 || offset+length > len(runes) {
+			if offset < 0 || offset+length > len(units) {
 				continue
 			}
-			username := strings.TrimPrefix(string(runes[offset:offset+length]), "@")
+			username := strings.TrimPrefix(utf16Substr(units, offset, offset+length), "@")
 			startTag = "<a href=\"https://t.me/" + username + "\">"
 			endTag = "</a>"
 		case *tg.MessageEntityURL:
 			offset, length = e.Offset, e.Length
-			if offset < 0 || offset+length > len(runes) {
+			if offset < 0 || offset+length > len(units) {
 				continue
 			}
-			url := string(runes[offset : offset+length])
+			url := utf16Substr(units, offset, offset+length)
 			startTag = "<a href=\"" + html.EscapeString(url) + "\">"
 			endTag = "</a>"
 		case *tg.MessageEntityHashtag:
 			offset, length = e.Offset, e.Length
-			if offset < 0 || offset+length > len(runes) {
+			if offset < 0 || offset+length > len(units) {
 				continue
 			}
-			tag := strings.TrimPrefix(string(runes[offset:offset+length]), "#")
+			tag := strings.TrimPrefix(utf16Substr(units, offset, offset+length), "#")
 			var href string
 			if len(opts) > 0 && opts[0].HashtagHref != nil {
 				href = opts[0].HashtagHref(tag)
@@ -154,13 +157,13 @@ func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Optio
 			continue
 		}
 
-		if offset < 0 || offset+length > len(runes) {
+		if offset < 0 || offset+length > len(units) {
 			continue
 		}
 
 		// Trim trailing whitespace from entity boundaries
 		// Telegram's markdown parser often includes trailing spaces in entities
-		for length > 0 && (runes[offset+length-1] == ' ' || runes[offset+length-1] == '\t') {
+		for length > 0 && (units[offset+length-1] == ' ' || units[offset+length-1] == '\t') {
 			length--
 		}
 		if length <= 0 {
@@ -247,7 +250,7 @@ func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Optio
 
 	for _, event := range events {
 		if event.pos > lastPos {
-			rawText := string(runes[lastPos:event.pos])
+			rawText := utf16Substr(units, lastPos, event.pos)
 			var text string
 			if insidePre() {
 				// Don't escape content inside pre blocks (will become markdown code fence)
@@ -313,8 +316,8 @@ func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Optio
 		}
 	}
 
-	if lastPos < len(runes) {
-		text := html.EscapeString(string(runes[lastPos:]))
+	if lastPos < len(units) {
+		text := html.EscapeString(utf16Substr(units, lastPos, len(units)))
 		if insideBlockquote() {
 			text = strings.ReplaceAll(text, "\n", "<br>")
 		}
@@ -322,4 +325,10 @@ func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Optio
 	}
 
 	return result.String()
+}
+
+// utf16Substr decodes units[start:end] back to a Go string. A boundary that
+// splits a surrogate pair decodes to U+FFFD instead of corrupting the rest.
+func utf16Substr(units []uint16, start, end int) string {
+	return string(utf16.Decode(units[start:end]))
 }

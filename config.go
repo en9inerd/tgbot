@@ -2,10 +2,11 @@ package telekit
 
 import (
 	"log/slog"
+	"os"
 	"time"
 
-	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
+	"github.com/gotd/log"
+	"github.com/gotd/log/logslog"
 )
 
 // Config holds the configuration for the bot.
@@ -106,31 +107,15 @@ func (c *Config) validate() error {
 	return nil
 }
 
-// zapLogger creates a zap logger matching the Verbose setting.
-func (c *Config) zapLogger() *zap.Logger {
-	var level zapcore.Level
+// mtprotoLogger creates the logger for the MTProto client, matching the
+// Verbose setting.
+func (c *Config) mtprotoLogger() log.Logger {
+	level := slog.LevelInfo
 	if c.Verbose {
-		level = zapcore.DebugLevel
-	} else {
-		level = zapcore.InfoLevel
+		level = slog.LevelDebug
 	}
 
-	cfg := zap.Config{
-		Level:            zap.NewAtomicLevelAt(level),
-		Encoding:         "console",
-		OutputPaths:      []string{"stderr"},
-		ErrorOutputPaths: []string{"stderr"},
-		EncoderConfig: zapcore.EncoderConfig{
-			TimeKey:        "ts",
-			LevelKey:       "level",
-			NameKey:        "logger",
-			MessageKey:     "msg",
-			LineEnding:     zapcore.DefaultLineEnding,
-			EncodeLevel:    zapcore.LowercaseLevelEncoder,
-			EncodeTime:     zapcore.ISO8601TimeEncoder,
-			EncodeDuration: zapcore.StringDurationEncoder,
-		},
-	}
-
-	return zap.Must(cfg.Build())
+	return logslog.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+		Level: level,
+	})))
 }

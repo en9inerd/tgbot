@@ -68,7 +68,7 @@ func New(cfg Config) (*Bot, error) {
 	})
 
 	client := telegram.NewClient(cfg.APIID, cfg.APIHash, telegram.Options{
-		Logger:        cfg.zapLogger(),
+		Logger:        cfg.mtprotoLogger(),
 		UpdateHandler: gaps,
 		Middlewares: []telegram.Middleware{
 			floodwait.NewSimpleWaiter(),

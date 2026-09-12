@@ -621,10 +621,37 @@ func TestEntitiesToHTML_EmojiOffsets(t *testing.T) {
 
 	result := EntitiesToHTML(text, entities)
 
-	// The emoji handling depends on how offsets are calculated
-	// At minimum, the text should not be corrupted
-	if !strings.Contains(result, "Hi") || !strings.Contains(result, "there") {
-		t.Errorf("Emoji offsets - text should not be corrupted\nGot: %s", result)
+	if result != "Hi <strong>👋</strong> there" {
+		t.Errorf("Emoji offsets - emoji should be bold\nGot: %s", result)
+	}
+}
+
+func TestEntitiesToHTML_OffsetsAfterSurrogatePair(t *testing.T) {
+	// A surrogate pair before the entity pushes UTF-16 offsets past rune offsets.
+	text := "релиз 🙃 multicursor\n"
+	entities := []tg.MessageEntityClass{
+		&tg.MessageEntityTextURL{Offset: 9, Length: 11, URL: "https://x.com/a"}, // "multicursor"
+	}
+
+	result := EntitiesToHTML(text, entities)
+
+	want := "релиз 🙃 <a href=\"https://x.com/a\">multicursor</a>\n"
+	if result != want {
+		t.Errorf("Surrogate pair offsets\nWant: %s\nGot:  %s", want, result)
+	}
+}
+
+func TestEntitiesToHTML_MentionAfterSurrogatePair(t *testing.T) {
+	text := "🙃 @username here"
+	entities := []tg.MessageEntityClass{
+		&tg.MessageEntityMention{Offset: 3, Length: 9}, // "@username"
+	}
+
+	result := EntitiesToHTML(text, entities)
+
+	want := "🙃 <a href=\"https://t.me/username\">@username</a> here"
+	if result != want {
+		t.Errorf("Mention after surrogate pair\nWant: %s\nGot:  %s", want, result)
 	}
 }
 
