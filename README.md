@@ -242,7 +242,7 @@ var (
 func EntitiesToHTML(text string, entities []tg.MessageEntityClass, opts ...Options) string
 ```
 
-EntitiesToHTML converts Telegram message entities to HTML. Properly handles overlapping/nested entities.
+EntitiesToHTML converts Telegram message entities to HTML. Properly handles overlapping/nested entities. Entity offsets and lengths count UTF\-16 code units, so text is sliced in UTF\-16 space.
 
 <a name="Bot"></a>
 ## type Bot
